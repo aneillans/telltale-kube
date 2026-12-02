@@ -144,6 +144,10 @@ public sealed class FakeApiServer : IDisposable
                 CertificateRequest("web-tls-1", "letsencrypt", approved: true, ready: "True", "Certificate fetched from issuer successfully"),
                 CertificateRequest("api-tls-1", "letsencrypt", approved: true, ready: "False", "Failed to wait for order resource to be ready"),
                 CertificateRequest("internal-ca-7", "internal-ca", approved: false, ready: "Unknown", "Waiting on certificate issuance"))),
+            "/apis/cert-manager.io/v1/certificates" => (200, List(
+                Certificate("web-tls", "True", "Certificate is up to date and has not expired", DateTimeOffset.UtcNow.AddDays(60)),
+                Certificate("api-tls", "False", "Issuing certificate as Secret does not exist", null))),
+            "/apis/cert-manager.io/v1/namespaces/shop/certificates/api-tls" => (200, Certificate("api-tls", "False", "Issuing certificate as Secret does not exist", null)),
             "/api/v1/namespaces" => (200, List(Ns("default"), Ns("shop"), Ns("db"), Ns("batch"), Ns("kube-system"))),
             "/api/v1/namespaces/db/pods" => (200, List(SidecarPod())),
             "/api/v1/nodes" => (200, List(Node("node-a", true), Node("node-b", true), Node("node-c", false))),
@@ -195,6 +199,25 @@ public sealed class FakeApiServer : IDisposable
                 { "jsonPath": ".metadata.creationTimestamp", "name": "Age", "type": "date" } ] } ] } }
         ] }
         """;
+
+    private static JsonObject Certificate(string name, string ready, string message, DateTimeOffset? notAfter) => new()
+    {
+        ["apiVersion"] = "cert-manager.io/v1",
+        ["kind"] = "Certificate",
+        ["metadata"] = Meta(name),
+        ["spec"] = new JsonObject
+        {
+            ["dnsNames"] = new JsonArray($"{name.Split('-')[0]}.shop.example"),
+            ["secretName"] = name,
+            ["issuerRef"] = new JsonObject { ["name"] = "letsencrypt", ["kind"] = "ClusterIssuer" },
+        },
+        ["status"] = new JsonObject
+        {
+            ["notAfter"] = notAfter?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["renewalTime"] = notAfter?.AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["conditions"] = new JsonArray(new JsonObject { ["type"] = "Ready", ["status"] = ready, ["message"] = message }),
+        },
+    };
 
     private static JsonObject CertificateRequest(string name, string issuer, bool approved, string ready, string message) => new()
     {

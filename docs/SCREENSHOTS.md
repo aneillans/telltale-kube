@@ -16,6 +16,7 @@ for me to show some of the screens off!
 | ![Job attempts](screenshots/20-job-attempts.png) Job attempts | ![Node list](screenshots/21-node-list.png) Node list |
 | ![Custom resource groups](screenshots/23-custom-resource-groups.png) Custom resource groups | ![Custom resource columns](screenshots/24-custom-resource-columns.png) Custom resource columns |
 | ![Pod port forward](screenshots/26-pod-port-forward.png) Pod port forward | ![Port Forwards page](screenshots/27-port-forwards-page.png) Port Forwards page |
+| ![Product dashboard](screenshots/40-product-dashboard.png) Product dashboard (cert-manager) | ![Product action in the detail pane](screenshots/42-product-action-detail.png) Product action in the detail pane |
 
 ## Tablet
 

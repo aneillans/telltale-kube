@@ -10,7 +10,7 @@ public static class CustomResourceFamily
     private static readonly Dictionary<string, string> Known = new(StringComparer.Ordinal)
     {
         ["longhorn.io"] = "Longhorn",
-        ["helm.cattle.io"] = "Helm (k3s)",
+        ["helm.cattle.io"] = "Helm",
         ["k3s.cattle.io"] = "k3s",
         ["cattle.io"] = "Rancher",
         ["fluxcd.io"] = "Flux",
@@ -45,6 +45,8 @@ public static class CustomResourceFamily
         ["gateway.networking.k8s.io"] = "Gateway API",
         ["snapshot.storage.k8s.io"] = "Volume Snapshots",
         ["cluster.x-k8s.io"] = "Cluster API",
+        ["tailscale.com"] = "Tailscale",
+        ["projectcontour.io"] = "Contour",
     };
 
     // Public suffixes where the "domain" is the last three labels, not two.
