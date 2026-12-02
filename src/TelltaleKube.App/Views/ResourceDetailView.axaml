@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:TelltaleKube.App.ViewModels"
+             xmlns:products="using:TelltaleKube.Core.Products"
              xmlns:c="using:TelltaleKube.App.Converters"
              x:Class="TelltaleKube.App.Views.ResourceDetailView"
              x:DataType="vm:ResourceDetailViewModel">
@@ -64,6 +65,17 @@
               </MultiBinding>
             </Button.IsVisible>
           </Button>
+          <ItemsControl ItemsSource="{Binding ProductActionList}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="products:ProductAction">
+                <Button Content="{Binding Label}" Margin="0,0,6,6" Classes.danger="{Binding Destructive}"
+                        Command="{Binding $parent[ItemsControl].((vm:ResourceDetailViewModel)DataContext).RunProductActionCommand}" CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <Button Content="Shell" Command="{Binding OpenShellCommand}" IsVisible="{Binding CanExec}" />
           <Button Content="Forward a port…" Command="{Binding PortForwardCommand}" IsVisible="{Binding CanPortForward}"
                   ToolTip.Tip="Forward any pod port by number (declared ports have a Forward button under Ports)" />

@@ -134,7 +134,9 @@ public class CustomResourceFamilyTests
 {
     [Theory]
     [InlineData("longhorn.io", "longhorn.io", "Longhorn")]
-    [InlineData("helm.cattle.io", "helm.cattle.io", "Helm (k3s)")]
+    [InlineData("helm.cattle.io", "helm.cattle.io", "Helm")]
+    [InlineData("tailscale.com", "tailscale.com", "Tailscale")]
+    [InlineData("projectcontour.io", "projectcontour.io", "Contour")]
     [InlineData("management.cattle.io", "cattle.io", "Rancher")]
     [InlineData("source.toolkit.fluxcd.io", "fluxcd.io", "Flux")]
     [InlineData("helm.toolkit.fluxcd.io", "fluxcd.io", "Flux")]

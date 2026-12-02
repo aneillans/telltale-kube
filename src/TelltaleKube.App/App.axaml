@@ -12,6 +12,7 @@
     <DataTemplate DataType="vm:ImportViewModel"><views:ImportView /></DataTemplate>
     <DataTemplate DataType="vm:ClusterViewModel"><views:ClusterView /></DataTemplate>
     <DataTemplate DataType="vm:OverviewViewModel"><views:OverviewView /></DataTemplate>
+    <DataTemplate DataType="vm:ProductDashboardViewModel"><views:ProductDashboardView /></DataTemplate>
     <DataTemplate DataType="vm:ResourceListViewModel"><views:ResourceListView /></DataTemplate>
     <DataTemplate DataType="vm:ResourceDetailViewModel"><views:ResourceDetailView /></DataTemplate>
     <DataTemplate DataType="vm:PortForwardsViewModel"><views:PortForwardsView /></DataTemplate>

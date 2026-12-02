@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using TelltaleKube.App.Services;
 using TelltaleKube.Core.Api;
 using TelltaleKube.Core.Metrics;
+using TelltaleKube.Core.Products;
 using TelltaleKube.Core.Resources;
 using TelltaleKube.Core.Security;
 using TelltaleKube.Core.Serialization;
@@ -109,6 +110,9 @@ public sealed partial class ResourceDetailViewModel : ViewModelBase
     public string Subtitle => Object.Namespace is { } ns ? $"{Kind.Kind} · {ns}" : Kind.Kind;
 
     public ObservableCollection<DetailField> Fields { get; } = [];
+
+    /// <summary>Product actions for this object (Renew, Reconcile, Snapshot, …); empty when read-only.</summary>
+    public ObservableCollection<ProductAction> ProductActionList { get; } = [];
     public ObservableCollection<string> Labels { get; } = [];
     public ObservableCollection<DetailField> AnnotationList { get; } = [];
     public ObservableCollection<DataEntryViewModel> Data { get; } = [];
@@ -198,6 +202,11 @@ public sealed partial class ResourceDetailViewModel : ViewModelBase
         }
         OnPropertyChanged(nameof(HasData));
         OnPropertyChanged(nameof(IsCordoned));
+        ProductActionList.Clear();
+        if (CanMutate)
+        {
+            foreach (var action in ProductActions.For(Object)) ProductActionList.Add(action);
+        }
         OnPropertyChanged(nameof(CanExec));
         OnPropertyChanged(nameof(CanForceDelete));
         if (IsPod)
@@ -489,6 +498,21 @@ public sealed partial class ResourceDetailViewModel : ViewModelBase
     {
         if (!await Main.ConfirmAsync("Rollout restart", $"Restart all pods of '{Object.Name}' with a rolling update?", "Restart")) return;
         await Run(() => Client.RolloutRestartAsync(Kind, Object.Namespace, Object.Name), "Restart triggered");
+    }
+
+    [RelayCommand]
+    private async Task RunProductAction(ProductAction? action)
+    {
+        if (action is null) return;
+        IsBusy = true;
+        try
+        {
+            if (await _cluster.RunProductActionAsync(Kind, Object, action)) await Refresh();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]

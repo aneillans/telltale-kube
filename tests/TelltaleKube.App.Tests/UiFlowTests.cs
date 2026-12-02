@@ -579,7 +579,7 @@ public sealed class UiFlowTests : IDisposable
         await WaitFor(() => cluster.CustomFamilies.Any());
 
         // One collapsed row per product; built-in API groups never show up.
-        Assert.Equal(["cert-manager", "example.com", "Flux", "Gateway API", "Helm (k3s)", "Longhorn"], cluster.CustomFamilies.Select(f => f.Title));
+        Assert.Equal(["cert-manager", "example.com", "Flux", "Gateway API", "Helm", "Longhorn"], cluster.CustomFamilies.Select(f => f.Title));
         Assert.Equal("3", cluster.CustomFamilies.Single(f => f.Title == "Longhorn").Badge);
         Assert.DoesNotContain(cluster.NavEntries, n => n.IsChild);
         Assert.Equal(["Gitrepositories", "Helmreleases"], cluster.FamilyKinds("fluxcd.io").Select(k => k.Title));
@@ -592,10 +592,12 @@ public sealed class UiFlowTests : IDisposable
         Assert.True(cluster.SelectedNav?.IsOverview);
         var index = cluster.NavEntries.ToList().FindIndex(n => n.Family == "longhorn.io");
         Assert.True(cluster.NavEntries[index].Expanded);
-        Assert.Equal(["Engines", "Nodes", "Volumes"], cluster.NavEntries.Skip(index + 1).Take(3).Select(n => n.Title));
-        Assert.Equal("lhv", cluster.NavEntries[index + 3].Badge);
+        // Known products get a dashboard row ahead of their kinds.
+        Assert.Equal(["Dashboard", "Engines", "Nodes", "Volumes"], cluster.NavEntries.Skip(index + 1).Take(4).Select(n => n.Title));
+        Assert.Equal("longhorn.io", cluster.NavEntries[index + 1].Dashboard);
+        Assert.Equal("lhv", cluster.NavEntries[index + 4].Badge);
 
-        cluster.SelectedNav = cluster.NavEntries[index + 3];
+        cluster.SelectedNav = cluster.NavEntries[index + 4];
         var list = Assert.IsType<ResourceListViewModel>(cluster.Content);
         Assert.Equal("volumes.longhorn.io", list.Kind.Key);
         await Pump();
@@ -610,6 +612,69 @@ public sealed class UiFlowTests : IDisposable
         cluster.ShowKind(helmRelease!);
         Assert.Equal("helmreleases.helm.toolkit.fluxcd.io", Assert.IsType<ResourceListViewModel>(cluster.Content).Kind.Key);
         Assert.Equal("Helmreleases", cluster.SelectedNav?.Title);
+        await main.GoBack();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Product_dashboard_summarises_and_renews_certificates()
+    {
+        var (window, main) = await StartAsync(1280, 900);
+        await main.State.ImportAsync(_server.Kubeconfig(), ["fake"], readOnly: false);
+        main.Home.Refresh();
+        await main.Home.ConnectCommand.ExecuteAsync(main.Home.Clusters[0]);
+        var cluster = (ClusterViewModel)main.CurrentPage;
+        await WaitFor(() => cluster.CustomFamilies.Any());
+
+        cluster.ShowDashboard("cert-manager.io");
+        var dashboard = Assert.IsType<ProductDashboardViewModel>(cluster.Content);
+        Assert.Equal("Dashboard", cluster.SelectedNav?.Title);
+        Assert.Equal("cert-manager", dashboard.Title);
+        await WaitFor(() => dashboard is { IsLoading: false, Tiles.Count: > 0 });
+        Assert.Null(dashboard.Error);
+        Assert.Equal(("1/2", Health.Error), (dashboard.Tiles[0].Value, dashboard.Tiles[0].Health));
+        var row = Assert.Single(dashboard.Sections.Single(s => s.Title == "Needs attention").Rows);
+        Assert.Equal(("api-tls", "Not ready"), (row.Title, row.Status));
+        Assert.Equal("api-tls-1", dashboard.Sections.Single(s => s.Title == "Failed requests and orders").Rows.Single().Title);
+        Assert.Equal(["web-tls"], dashboard.Sections.Single(s => s.Title == "Expiring next").Rows.Select(r => r.Title));
+        await Pump();
+        Snap(window, "40-product-dashboard");
+
+        // Renew asks first, then sets the Issuing condition through the status subresource.
+        var renew = dashboard.RunActionCommand.ExecuteAsync(Assert.Single(row.Actions));
+        await WaitFor(() => main.Dialog is not null);
+        Snap(window, "41-product-action-confirm");
+        main.Dialog!.ChooseCommand.Execute(main.Dialog.Buttons.Single(b => b.Result == "ok"));
+        await renew;
+        Assert.Contains(_server.Requests, r => r == "PUT /apis/cert-manager.io/v1/namespaces/shop/certificates/api-tls/status");
+        Assert.Contains(main.Toasts, t => t.Text == "Certificate api-tls: Renewal triggered" && !t.IsError);
+
+        // Rows open the detail pane, which offers the same action.
+        dashboard.OpenRowCommand.Execute(row);
+        await WaitFor(() => cluster.Detail is not null);
+        Assert.Equal(["Renew"], cluster.Detail!.ProductActionList.Select(a => a.Label));
+        await Pump();
+        Snap(window, "42-product-action-detail");
+        await main.GoBack();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Product_actions_are_hidden_when_read_only()
+    {
+        var (window, main) = await StartAsync(1280, 900);
+        await main.State.ImportAsync(_server.Kubeconfig(), ["fake"], readOnly: true);
+        main.Home.Refresh();
+        await main.Home.ConnectCommand.ExecuteAsync(main.Home.Clusters[0]);
+        var cluster = (ClusterViewModel)main.CurrentPage;
+        await WaitFor(() => cluster.CustomFamilies.Any());
+        cluster.ShowDashboard("cert-manager.io");
+        var dashboard = (ProductDashboardViewModel)cluster.Content!;
+        await WaitFor(() => dashboard is { IsLoading: false, Sections.Count: > 0 });
+        Assert.All(dashboard.Sections.SelectMany(s => s.Rows), r => Assert.Empty(r.Actions));
+        dashboard.OpenRowCommand.Execute(dashboard.Sections.SelectMany(s => s.Rows).First(r => r.Title == "api-tls"));
+        await WaitFor(() => cluster.Detail is not null);
+        Assert.Empty(cluster.Detail!.ProductActionList);
         await main.GoBack();
         window.Close();
     }

@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TelltaleKube.App.ViewModels"
+             xmlns:products="using:TelltaleKube.Core.Products"
+             xmlns:c="using:TelltaleKube.App.Converters"
+             xmlns:ctl="using:TelltaleKube.App.Controls"
+             x:Class="TelltaleKube.App.Views.ProductDashboardView"
+             x:DataType="vm:ProductDashboardViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="16" Spacing="16">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="h1" Text="{Binding Title}" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding LastUpdated}" />
+        </StackPanel>
+        <Button Grid.Column="1" Command="{Binding LoadCommand}" Content="Refresh" VerticalAlignment="Top" />
+      </Grid>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+      <Border Classes="error" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
+      </Border>
+      <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding Notes.Count}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <Border Classes="banner" Margin="0,0,0,6"><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12" /></Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <ItemsControl ItemsSource="{Binding Tiles}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><ctl:CardPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="products:DashboardTile">
+            <Border Classes="card">
+              <StackPanel Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Ellipse Width="8" Height="8" Fill="{Binding Health, Converter={x:Static c:HealthToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Label}" Classes="muted" />
+                </StackPanel>
+                <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <ItemsControl ItemsSource="{Binding Sections}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DashboardSectionViewModel">
+            <StackPanel Spacing="6" Margin="0,0,0,16">
+              <TextBlock Classes="h2">
+                <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding CountText, Mode=OneWay}" Foreground="{DynamicResource KMuted}" FontWeight="Normal" />
+              </TextBlock>
+              <TextBlock Classes="muted" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" />
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DashboardRowViewModel">
+                    <Border Classes="card" Padding="0" Margin="0,0,0,6">
+                      <Button Classes="link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8"
+                              Command="{Binding $parent[UserControl].((vm:ProductDashboardViewModel)DataContext).OpenRowCommand}" CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+                          <Ellipse Width="8" Height="8" Margin="0,0,10,0" VerticalAlignment="Center"
+                                   Fill="{Binding Health, Converter={x:Static c:HealthToBrushConverter.Instance}}" />
+                          <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                            <Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Subtitle, Mode=OneWay}" Foreground="{DynamicResource KMuted}" FontSize="12" />
+                          </TextBlock>
+                          <TextBlock Grid.Column="2" Text="{Binding Status}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"
+                                     Foreground="{Binding Health, Converter={x:Static c:HealthToBrushConverter.Instance}}" />
+                          <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                               Margin="0,2,0,0" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          <ItemsControl Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}" Margin="0,6,0,0">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:DashboardActionItem">
+                                <Button Content="{Binding Label}" Margin="0,0,6,0" MinHeight="28" Padding="10,2" FontSize="12" Classes.danger="{Binding Destructive}"
+                                        Command="{Binding $parent[UserControl].((vm:ProductDashboardViewModel)DataContext).RunActionCommand}" CommandParameter="{Binding}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </Grid>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -52,6 +52,14 @@ it under System Settings > Privacy & Security). On Android you will need to allo
 - Live list + watch views for every built-in kind (workloads, networking, config, storage, RBAC) and for CRDs.
 - Custom resources are discovered automatically and grouped by product in the sidebar (Longhorn, Flux,
   cert-manager, Gateway API and so on).
+- Known products get a Dashboard entry under their sidebar group: cert-manager, Flux, Helm, Longhorn, Gateway API,
+  MetalLB, Tailscale and Contour. Each shows health tiles, what needs attention, and the product's own view of its
+  objects (certificate expiry, pool usage, proxy readiness and so on). Rows open the usual detail pane.
+- Product actions, on dashboard rows and in the detail pane: Renew a cert-manager Certificate (as `cmctl renew` does),
+  Reconcile / Suspend / Resume Flux objects plus Force upgrade for HelmReleases, Snapshot a Longhorn volume, and
+  Re-run a k3s HelmChart install job. They confirm first and are hidden on read-only clusters.
+- The Helm dashboard lists releases from Helm's own storage secrets. It shows chart, version, revision and status,
+  never values.
 - Resource details show health, conditions, containers, labels, annotations, owner chain, events and YAML.
 - Objects stuck terminating get a Force delete action: no grace period, and optionally remove the finalizers
   holding them (namespaces use the finalize subresource).

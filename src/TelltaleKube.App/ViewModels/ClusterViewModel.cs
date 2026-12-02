@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using TelltaleKube.App.Services;
 using TelltaleKube.Core.Api;
 using TelltaleKube.Core.Metrics;
+using TelltaleKube.Core.Products;
 using TelltaleKube.Core.Resources;
 using TelltaleKube.Core.Security;
 
@@ -28,6 +29,9 @@ public sealed record NavItem(string Title, ResourceKind? Kind, string Badge, boo
     public string Chevron => Expanded ? "▾" : "▸";
 
     public bool IsChild { get; init; }
+
+    /// <summary>Set on a product's dashboard row (the family key, e.g. <c>cert-manager.io</c>).</summary>
+    public string? Dashboard { get; init; }
 
     public Avalonia.Thickness Indent => IsChild ? new(16, 0, 0, 0) : default;
     public string? ToolTip { get; init; }
@@ -227,9 +231,15 @@ public sealed partial class ClusterViewModel : PageViewModel
         try
         {
             var kinds = await Client!.DiscoverCustomKindsAsync();
-            foreach (var family in kinds.GroupBy(k => CustomResourceFamily.KeyOf(k.Group), StringComparer.Ordinal)
-                         .Select(g => (Key: g.Key, Title: CustomResourceFamily.TitleOf(g.First().Group), Kinds: g.ToList()))
-                         .OrderBy(f => f.Title, StringComparer.OrdinalIgnoreCase))
+            var families = kinds.GroupBy(k => CustomResourceFamily.KeyOf(k.Group), StringComparer.Ordinal)
+                .Select(g => (Key: g.Key, Title: CustomResourceFamily.TitleOf(g.First().Group), Kinds: g.ToList()))
+                .ToList();
+            // Helm releases are secrets, not CRDs: give Helm an entry when releases exist even without k3s' helm.cattle.io.
+            if (families.All(f => f.Key != HelmDashboard.Definition.FamilyKey) && await HasHelmReleasesAsync())
+            {
+                families.Add((HelmDashboard.Definition.FamilyKey, CustomResourceFamily.TitleOf(HelmDashboard.Definition.FamilyKey), []));
+            }
+            foreach (var family in families.OrderBy(f => f.Title, StringComparer.OrdinalIgnoreCase))
             {
                 var duplicate = family.Kinds.GroupBy(k => k.Plural, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
                 var children = family.Kinds
@@ -240,8 +250,13 @@ public sealed partial class ClusterViewModel : PageViewModel
                         ToolTip = $"{k.Kind} · {k.ApiVersion}",
                     })
                     .ToList();
+                var kindCount = children.Count;
+                if (Products.For(family.Key) is not null)
+                {
+                    children.Insert(0, new NavItem("Dashboard", null, "dash") { IsChild = true, Dashboard = family.Key, ToolTip = $"{family.Title} at a glance" });
+                }
                 _customFamilies[family.Key] = children;
-                NavEntries.Add(new NavItem(family.Title, null, children.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                NavEntries.Add(new NavItem(family.Title, null, kindCount == 0 ? "" : kindCount.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 {
                     Family = family.Key,
                     ToolTip = string.Join(", ", family.Kinds.Select(k => k.Group).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)),
@@ -254,6 +269,18 @@ public sealed partial class ClusterViewModel : PageViewModel
         }
     }
 
+    private async Task<bool> HasHelmReleasesAsync()
+    {
+        try
+        {
+            return (await Client!.ListAsync(ResourceKinds.Secrets, labelSelector: "owner=helm", limit: 1)).Items.Count > 0;
+        }
+        catch (KubeApiException)
+        {
+            return false;
+        }
+    }
+
     private static string Capitalise(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     /// <summary>Discovered custom kinds per family key, listed in the sidebar only while the family is expanded.</summary>
@@ -261,7 +288,16 @@ public sealed partial class ClusterViewModel : PageViewModel
 
     public IEnumerable<NavItem> CustomFamilies => NavEntries.Where(n => n.IsFamily);
 
-    public IReadOnlyList<NavItem> FamilyKinds(string family) => _customFamilies.TryGetValue(family, out var kinds) ? kinds : [];
+    /// <summary>The kind rows of a family (without its dashboard row).</summary>
+    public IReadOnlyList<NavItem> FamilyKinds(string family) => _customFamilies.TryGetValue(family, out var rows) ? rows.Where(r => r.Kind is not null).ToList() : [];
+
+    /// <summary>Opens a product's dashboard, expanding its family in the sidebar.</summary>
+    public void ShowDashboard(string family)
+    {
+        if (!_customFamilies.TryGetValue(family, out var rows) || rows.FirstOrDefault(r => r.Dashboard is not null) is not { } row) return;
+        ToggleFamily(family, expand: true);
+        SelectedNav = row;
+    }
 
     public void ToggleFamily(string family, bool? expand = null)
     {
@@ -346,6 +382,13 @@ public sealed partial class ClusterViewModel : PageViewModel
         {
             Content = new ResourceListViewModel(this, kind, NamespaceScope);
         }
+        else if (value.Dashboard is { } family && Products.For(family) is { } product)
+        {
+            var title = NavEntries.FirstOrDefault(n => n.Family == family)?.Title ?? family;
+            var dashboard = new ProductDashboardViewModel(this, product, title);
+            Content = dashboard;
+            _ = dashboard.LoadAsync();
+        }
         if (previous is ResourceListViewModel old) _ = old.DisposeAsync();
         if (previous is OverviewViewModel oldOverview) oldOverview.StopAutoRefresh();
     }
@@ -409,6 +452,24 @@ public sealed partial class ClusterViewModel : PageViewModel
         ResourceKinds.BuiltIn.FirstOrDefault(k => k.Kind == kind && k.ApiVersion == apiVersion)
         ?? _customFamilies.Values.SelectMany(f => f).Select(n => n.Kind).FirstOrDefault(k => k is not null && k.Kind == kind && k.ApiVersion == apiVersion)
         ?? ResourceKinds.FindByKind(apiVersion, kind);
+
+    /// <summary>Confirms and runs a product action (renew, reconcile, …). Returns true when it went through.</summary>
+    public async Task<bool> RunProductActionAsync(ResourceKind kind, KubeObject obj, ProductAction action)
+    {
+        if (!CanMutate || Client is not { } client) return false;
+        if (!await Main.ConfirmAsync($"{action.Label} {kind.Kind}", action.ConfirmText(obj), action.Label, destructive: action.Destructive)) return false;
+        try
+        {
+            await ProductActions.RunAsync(client, kind, obj, action.Id, DateTimeOffset.UtcNow);
+            Main.Toast($"{kind.Kind} {obj.Name}: {action.Done}");
+            return true;
+        }
+        catch (Exception ex) when (ex is KubeApiException or SecurityPolicyException or HttpRequestException or InvalidOperationException or OperationCanceledException)
+        {
+            Main.Toast($"{kind.Kind} {obj.Name}: {Redactor.Redact(ex.Message)}", isError: true);
+            return false;
+        }
+    }
 
     [RelayCommand]
     private void CloseDetail()

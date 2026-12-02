@@ -171,6 +171,14 @@ public sealed class KubeClient : IDisposable
         return new KubeObject(res as JsonObject ?? body);
     }
 
+    /// <summary>Replaces an object's status through the status subresource (PUT .../status).</summary>
+    public async Task<KubeObject> ReplaceStatusAsync(ResourceKind kind, JsonObject body, CancellationToken ct = default)
+    {
+        var obj = new KubeObject(body);
+        var res = await SendAsync(HttpMethod.Put, kind.ItemPath(obj.Namespace, obj.Name) + "/status", body, null, ct).ConfigureAwait(false);
+        return new KubeObject(res as JsonObject ?? body);
+    }
+
     public async Task<KubeObject> ApplyAsync(ResourceKind kind, JsonObject body, bool force = false, CancellationToken ct = default)
     {
         var obj = new KubeObject(body);
