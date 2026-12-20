@@ -19,7 +19,7 @@
     <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
 
     <!-- Core (deliberately tiny: one parser, everything else is the BCL) -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
 
     <!-- Desktop distribution / signed auto-update -->
     <PackageVersion Include="Velopack" Version="1.2.161" />
